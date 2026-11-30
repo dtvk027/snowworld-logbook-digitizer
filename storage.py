@@ -681,6 +681,66 @@ def load_saved_tables(
         )
 
 
+def delete_record(
+    record_id: str,
+    excel_path: Path = EXCEL_PATH,
+    daily_csv_path: Path = DAILY_BACKUP_CSV_PATH,
+    tx_csv_path: Path = TX_BACKUP_CSV_PATH,
+    exp_csv_path: Path = EXP_BACKUP_CSV_PATH,
+) -> int:
+    """Delete one Record_ID across all 3 tabs in records.xlsx and re-sync all CSV backups."""
+    if not excel_path.exists():
+        return 0
+    if is_file_locked(excel_path):
+        raise ExcelLockedError(
+            "Please close `records.xlsx` in Excel and try deleting again."
+        )
+
+    clean_rec = record_id.strip()
+    if not clean_rec:
+        return 0
+
+    removed = 0
+    try:
+        wb = _ensure_workbook(excel_path)
+        for sheet_name in (DAILY_RECORDS_SHEET, TRANSACTIONS_SHEET, EXPENDITURE_SHEET):
+            removed += _delete_matching_rows(wb[sheet_name], "", "", clean_rec)
+        wb.save(excel_path)
+        _sync_csv_from_workbook(wb, daily_csv_path, tx_csv_path, exp_csv_path)
+        wb.close()
+    except PermissionError as exc:
+        raise ExcelLockedError(
+            "Please close `records.xlsx` in Excel and try deleting again."
+        ) from exc
+    except Exception as exc:
+        raise StorageError(f"Failed to delete record `{clean_rec}`: {exc}") from exc
+
+    return removed
+
+
+def clear_all_records(
+    excel_path: Path = EXCEL_PATH,
+    daily_csv_path: Path = DAILY_BACKUP_CSV_PATH,
+    tx_csv_path: Path = TX_BACKUP_CSV_PATH,
+    exp_csv_path: Path = EXP_BACKUP_CSV_PATH,
+) -> None:
+    """Remove records.xlsx and all CSV backups cleanly to start fresh."""
+    if is_file_locked(excel_path):
+        raise ExcelLockedError(
+            "Please close `records.xlsx` in Excel and try clearing again."
+        )
+    try:
+        for path in (excel_path, daily_csv_path, tx_csv_path, exp_csv_path):
+            if path.exists():
+                path.unlink()
+    except PermissionError as exc:
+        raise ExcelLockedError(
+            "Please close `records.xlsx` in Excel and try clearing again."
+        ) from exc
+    except Exception as exc:
+        raise StorageError(f"Failed to clear database: {exc}") from exc
+
+
 def get_database_stats(excel_path: Path = EXCEL_PATH) -> dict[str, int]:
     """Return total saved Records (sheets), Transactions rows, and Expenditure rows."""
     daily_df, tx_df, exp_df = load_saved_tables(excel_path)

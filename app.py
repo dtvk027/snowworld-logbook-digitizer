@@ -31,6 +31,8 @@ from storage import (
     ExcelLockedError,
     StorageError,
     check_duplicates,
+    clear_all_records,
+    delete_record,
     get_database_stats,
     get_recent_sheets,
     load_saved_tables,
@@ -416,6 +418,61 @@ def _render_live_database_tab() -> None:
 
     st.markdown(f"#### Expenditure ({len(exp_view)} row(s))")
     st.dataframe(exp_view, width="stretch", hide_index=True)
+
+    st.divider()
+    with st.expander("🗑️ Delete a Record or Clean Database"):
+        d1, d2 = st.columns(2, gap="large")
+
+        with d1:
+            st.markdown("**Delete One Record (removes from all 3 tabs + backups)**")
+            if record_ids:
+                del_rec_id = st.selectbox(
+                    "Select Record ID to delete",
+                    options=record_ids,
+                    key="delete_rec_select",
+                )
+                confirm_del = st.checkbox(
+                    f"Confirm permanent deletion of `{del_rec_id}`",
+                    value=False,
+                    key="confirm_del_one",
+                )
+                if st.button(
+                    "🗑️ Delete Selected Record",
+                    disabled=not confirm_del,
+                    width="stretch",
+                ):
+                    try:
+                        removed = delete_record(del_rec_id)
+                        st.toast(f"Deleted {del_rec_id} ({removed} row(s) removed across all tabs).")
+                        st.rerun()
+                    except ExcelLockedError as exc:
+                        st.error(f"🔒 {exc}")
+                    except StorageError as exc:
+                        st.error(str(exc))
+            else:
+                st.caption("No records available to delete.")
+
+        with d2:
+            st.markdown("**Clean / Reset Entire Database**")
+            st.caption("Deletes all saved records from `records.xlsx` and CSV backups for a fresh start.")
+            confirm_clear = st.checkbox(
+                "I understand this will erase all saved records",
+                value=False,
+                key="confirm_clear_all",
+            )
+            if st.button(
+                "🧹 Clear All Records",
+                disabled=not confirm_clear,
+                width="stretch",
+            ):
+                try:
+                    clear_all_records()
+                    st.toast("Database cleared cleanly.")
+                    st.rerun()
+                except ExcelLockedError as exc:
+                    st.error(f"🔒 {exc}")
+                except StorageError as exc:
+                    st.error(str(exc))
 
 
 def _render_upload_tab() -> None:
